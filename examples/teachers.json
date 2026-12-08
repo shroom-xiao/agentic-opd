@@ -1,0 +1,19 @@
+{
+  "policy": "hard_route",
+  "metadata_key": "opd_task_category",
+  "default_teacher": "coding",
+  "category_routes": {
+    "bug": "coding",
+    "feature": "base"
+  },
+  "teachers": {
+    "coding": {
+      "endpoint": "http://127.0.0.1:19200/generate",
+      "revision": "coding@immutable-revision"
+    },
+    "base": {
+      "endpoint": "http://127.0.0.1:19201/generate",
+      "revision": "base@immutable-revision"
+    }
+  }
+}

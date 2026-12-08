@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentic-opd"
+version = "0.1.0"
+description = "Online and offline distillation for tool-using agents"
+readme = "README.md"
+license = {file = "LICENSE"}
+requires-python = ">=3.9"
+
+[project.urls]
+Repository = "https://github.com/shroom-xiao/agentic-opd"
+Issues = "https://github.com/shroom-xiao/agentic-opd/issues"
+
+[project.scripts]
+agentic-opd = "agentic_opd.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["agentic_opd", "agentic_opd.*"]
