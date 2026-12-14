@@ -84,3 +84,24 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
             "--custom-loss-function-path": "agentic_opd.slime.loss.sampled_token_reverse_kl",
         }.items():
             self.assertEqual(args[args.index(flag) + 1], hook)
+
+
+    def test_replay_starts_at_first_manifest_unless_explicitly_resumed(self):
+        for runtime, expected in (([], "0"), (["--start-rollout-id=2"], "2")):
+            with self.subTest(runtime=runtime), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                run_train = Mock()
+                modules = {
+                    "slime.utils.arguments": SimpleNamespace(parse_args=lambda **kwargs: list(sys.argv[1:])),
+                    "train": SimpleNamespace(train=run_train),
+                }
+                with patch.dict(sys.modules, modules), patch.object(sys, "argv", ["agentic-opd"]), patch.object(
+                    sys, "path", list(sys.path)
+                ), patch("agentic_opd.replay.validate_manifests", return_value=3), patch.dict("os.environ"):
+                    main(["train", "--mode", "offline", "--slime-root", str(root), "--manifests", str(root),
+                          "--", *runtime])
+                args = run_train.call_args.args[0]
+                start_flags = [arg for arg in args if arg.split("=", 1)[0] == "--start-rollout-id"]
+                self.assertEqual(len(start_flags), 1)
+                start = start_flags[0]
+                self.assertEqual(start.split("=", 1)[1] if "=" in start else args[args.index(start) + 1], expected)

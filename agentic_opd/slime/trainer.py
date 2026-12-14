@@ -60,6 +60,8 @@ def train(entry_args) -> None:
         count = validate_manifests(entry_args.manifests)
         if not any(argument.split("=", 1)[0] == "--num-rollout" for argument in arguments):
             arguments += ["--num-rollout", str(count)]
+        if not any(argument.split("=", 1)[0] == "--start-rollout-id" for argument in arguments):
+            arguments += ["--start-rollout-id", "0"]
         os.environ["OFFLINE_OPD_REQUIRE_SAMPLE_DIGEST"] = "1"
         arguments += [
             "--debug-train-only", "--load-debug-rollout-data",
