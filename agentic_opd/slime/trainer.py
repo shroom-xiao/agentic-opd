@@ -39,6 +39,8 @@ def train(entry_args) -> None:
         if entry_args.teacher_config is None or entry_args.manifests is not None:
             raise ValueError("online mode requires --teacher-config")
         pool = TeacherPool.load(entry_args.teacher_config)
+        if pool.student_tokenizer and not (entry_args.generate_plugin or entry_args.score_plugin):
+            raise ValueError("online cross-tokenizer scoring requires a rollout plugin that records native chat turns")
         arguments += [
             "--opd-type", "sglang", "--agentic-teacher-config", str(entry_args.teacher_config.resolve()),
             "--rm-url", next(iter(pool.teachers.values())).endpoint,

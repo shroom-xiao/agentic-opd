@@ -9,7 +9,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from .teachers import TeacherPool, score_sample
+from .teachers import TeacherPool, apply_scores, score_sample
 
 
 def _indexed_batches(directory: Path) -> dict[int, Path]:
@@ -104,10 +104,9 @@ async def _score_batches(
         paths, digests, indices = [], [], []
         for sample in samples:
             score = await score_sample(sample, pool, cache, plugin)
-            sample.teacher_log_probs = torch.tensor(score["teacher_log_probs"], dtype=torch.float32)
+            apply_scores(sample, score)
             if not isinstance(sample.reward, (int, float)):
                 sample.reward = float((sample.metadata or {}).get("environment_reward", 0.0))
-            sample.metadata = {**(sample.metadata or {}), "opd_teacher_revisions": score["teacher_revisions"]}
             path = stage / "samples" / f"{sample_id:08d}.pt"
             torch.save({"format": "offline_opd_scored_sample_v1", "index": sample_id, "sample": sample.to_dict()}, path)
             paths.append(str(path.relative_to(stage)))

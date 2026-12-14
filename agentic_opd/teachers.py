@@ -18,6 +18,8 @@ class Teacher:
     name: str
     endpoint: str
     revision: str
+    tokenizer: str | None = None
+    reasoning_effort: str | None = None
 
 
 class TeacherError(RuntimeError):
@@ -31,12 +33,14 @@ class TeacherPool:
     default: str | None
     routes: dict[str, str]
     metadata_key: str
+    student_tokenizer: str | None = None
+    min_alignment_rate: float = 0.0
 
     @classmethod
     def load(cls, path: Path) -> TeacherPool:
         config = json.loads(path.read_text())
         teachers = {
-            name: Teacher(name, row["endpoint"], row["revision"])
+            name: Teacher(name, row["endpoint"], row["revision"], row.get("tokenizer"), row.get("reasoning_effort"))
             for name, row in config["teachers"].items()
         }
         for name, teacher in teachers.items():
@@ -56,7 +60,22 @@ class TeacherPool:
             raise ValueError("single policy requires default_teacher")
         if policy == "hard_route" and not routes:
             raise ValueError("hard_route requires category_routes")
-        return cls(teachers, policy, default, routes, config.get("metadata_key", "opd_task_category"))
+        student_tokenizer = config.get("student_tokenizer")
+        min_rate = config.get("min_alignment_rate", 0.0)
+        if not isinstance(min_rate, (int, float)) or not 0 <= min_rate <= 1:
+            raise ValueError("min_alignment_rate must be between 0 and 1")
+        if student_tokenizer is not None:
+            if not isinstance(student_tokenizer, str) or not student_tokenizer.strip():
+                raise ValueError("student_tokenizer must be a checkpoint path or model ID")
+            if policy == "uniform" or any(
+                not isinstance(teacher.tokenizer, str) or not teacher.tokenizer.strip()
+                for teacher in teachers.values()
+            ):
+                raise ValueError("cross-tokenizer scoring requires one selected Teacher with a tokenizer")
+        elif min_rate or any(teacher.tokenizer is not None for teacher in teachers.values()):
+            raise ValueError("cross-tokenizer settings require student_tokenizer")
+        return cls(teachers, policy, default, routes, config.get("metadata_key", "opd_task_category"),
+                   student_tokenizer, min_rate)
 
     def select(self, metadata: dict) -> list[Teacher]:
         if self.policy == "uniform":
@@ -183,23 +202,33 @@ async def score_trajectory(sample, pool: TeacherPool, cache: Path | None, timeou
 
 
 async def score_sample(sample, pool: TeacherPool, cache: Path | None, plugin: str | None = None) -> dict:
-    if not plugin:
-        return await score_trajectory(sample, pool, cache)
-    from importlib import import_module
+    if plugin:
+        from importlib import import_module
 
-    module, separator, name = plugin.rpartition(".")
-    if not separator:
-        raise ValueError("scoring plugin must be a dotted module function")
-    score = getattr(import_module(module), name)
-    result = await score(sample, pool, cache)
+        module, separator, name = plugin.rpartition(".")
+        if not separator:
+            raise ValueError("scoring plugin must be a dotted module function")
+        score = getattr(import_module(module), name)
+        result = await score(sample, pool, cache)
+    elif pool.student_tokenizer:
+        from .cross_vocab import score_native_chat
+
+        result = await score_native_chat(sample, pool, cache)
+    else:
+        return await score_trajectory(sample, pool, cache)
     tokens, length, mask = trajectory_arrays(sample, text_only=False)
     if not isinstance(result, dict) or result.get("response_token_ids") != tokens[-length:]:
         raise TeacherError("scoring plugin returned mismatched response token IDs")
     scores = result.get("teacher_log_probs")
     if not isinstance(scores, list) or len(scores) != length:
         raise TeacherError("scoring plugin returned an invalid response length")
+    score_mask = result.get("score_mask", mask)
+    if (not isinstance(score_mask, list) or len(score_mask) != length
+            or not all(type(use) is bool for use in score_mask) or not any(score_mask)
+            or any(use and not original for use, original in zip(score_mask, mask))):
+        raise TeacherError("score mask must be a nonempty subset of the rollout loss mask")
     if any(use and (not isinstance(value, (float, int)) or not math.isfinite(value) or value > 0)
-           for use, value in zip(mask, scores)):
+           for use, value in zip(score_mask, scores)):
         raise TeacherError("scoring plugin returned an invalid active logprob")
     revisions = result.get("teacher_revisions")
     selected = {teacher.name: teacher.revision for teacher in pool.select(sample.metadata or {})}
@@ -208,5 +237,16 @@ async def score_sample(sample, pool: TeacherPool, cache: Path | None, plugin: st
     return {
         **result,
         "agentic_opd": True,
-        "teacher_log_probs": [value if use else 0.0 for use, value in zip(mask, scores)],
+        "teacher_log_probs": [value if use else 0.0 for use, value in zip(score_mask, scores)],
     }
+
+
+def apply_scores(sample, score):
+    import torch
+
+    sample.teacher_log_probs = torch.tensor(score["teacher_log_probs"], dtype=torch.float32)
+    sample.metadata = {**(sample.metadata or {}), "opd_teacher_revisions": score["teacher_revisions"]}
+    if "score_mask" in score:
+        sample.loss_mask = [int(use) for use in score["score_mask"]]
+    if "alignment" in score:
+        sample.metadata["opd_teacher_alignment"] = score["alignment"]

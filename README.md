@@ -87,6 +87,8 @@ agentic-opd train --mode offline --slime-root "$SLIME_DIR" \
 
 Prepare replay from trusted Slime `rollout_0.pt`, `rollout_1.pt`, and subsequent files. Only load replay files you trust, as Slime uses Python object serialization. Teacher cache keys include the model revision, token sequence, and loss mask. Cached scores can be reused across routing strategies.
 
+For different Student and Teacher tokenizers, see the [native chat scoring guide](docs/cross-vocab.md), which includes a DeepSWE replay configuration for Qwen3.8-27B and DeepSeek-V4.1-Flash.
+
 ## Develop
 
 ```bash

@@ -3,7 +3,7 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-from ..teachers import TeacherPool, score_sample
+from ..teachers import TeacherPool, apply_scores, score_sample
 
 
 @lru_cache(maxsize=16)
@@ -26,7 +26,6 @@ def post_process_rewards(args, samples):
                 sample.teacher_log_probs = torch.zeros(sample.response_length)
                 continue
             raise ValueError(f"missing Teacher scores for sample {sample.index}")
-        sample.teacher_log_probs = torch.tensor(reward["teacher_log_probs"], dtype=torch.float32)
-        sample.metadata = {**(sample.metadata or {}), "opd_teacher_revisions": reward["teacher_revisions"]}
+        apply_scores(sample, reward)
     rewards = [0.0] * len(samples)
     return rewards, rewards
