@@ -33,7 +33,7 @@ def train(entry_args) -> None:
     arguments += [
         "--opd-loss-type", "token_reverse_kl", "--opd-id-topk", "0",
         "--loss-type", "custom_loss",
-        "--custom-loss-function-path", "slime.backends.megatron_utils.loss.opd_loss_function",
+        "--custom-loss-function-path", "agentic_opd.slime.loss.sampled_token_reverse_kl",
     ]
     if entry_args.mode == "online":
         if entry_args.teacher_config is None or entry_args.manifests is not None:

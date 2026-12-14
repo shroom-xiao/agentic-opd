@@ -24,3 +24,9 @@ agentic-opd train --mode offline --slime-root "$SLIME_DIR" \
 ```
 
 Supply the model architecture, optimizer, distributed placement, batch size, and monitoring paths in `SLIME_ARGS` for your Slime and Megatron version. The offline trainer uses the fixed Student trajectories from this collection. Run a fresh collection from the updated Student for each subsequent distillation round.
+
+The sampled-token reverse-KL gradient uses the detached difference between Student and Teacher
+log probabilities to weight the Student log-probability gradient on aligned actions. For replay
+the detached importance weight is the current Student probability divided by the recorded
+rollout probability, capped at one plus Slime's upper clip range. TensorBoard logs the surrogate
+loss, the sampled log-probability gap, and the importance ratio separately.

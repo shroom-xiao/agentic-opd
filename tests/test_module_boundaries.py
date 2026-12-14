@@ -81,5 +81,6 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
             "--custom-generate-function-path": "agentic_opd.slime.rollout.generate",
             "--custom-rm-path": "agentic_opd.slime.reward.reward_func",
             "--custom-reward-post-process-path": "agentic_opd.slime.reward.post_process_rewards",
+            "--custom-loss-function-path": "agentic_opd.slime.loss.sampled_token_reverse_kl",
         }.items():
             self.assertEqual(args[args.index(flag) + 1], hook)
